@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Class Reminder</title>
+  <meta name="description" content="Offline timetable & class reminder that works in your browser. No sign‑in, data saved to your device." />
+  <style>
+    :root{
+      --bg:#0b1020;--card:#121a33;--muted:#7e8bb6;--text:#e9efff;--accent:#6ea1ff;--accent2:#8ef5d6;--danger:#ff7a7a;
+      --shadow:0 10px 30px rgba(0,0,0,.35);
+      --radius:22px
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Ubuntu; background:radial-gradient(1200px 600px at 20% -10%, #19244b 0%, #0b1020 60%); color:var(--text);}
+    .container{max-width:1100px;margin:32px auto;padding:0 16px}
+    header{display:flex;gap:14px;align-items:center;justify-content:space-between;margin-bottom:18px}
+    .title{font-size:clamp(22px, 2.6vw, 34px);font-weight:800;letter-spacing:.3px}
+    .actions{display:flex;gap:10px;flex-wrap:wrap}
+    button,select,input{background:#172043;border:1px solid #263267;color:var(--text);padding:10px 14px;border-radius:14px;font-weight:600}
+    button{cursor:pointer;box-shadow:var(--shadow);transition:transform .06s ease, background .2s}
+    button:hover{transform:translateY(-1px)}
+    .primary{background:linear-gradient(135deg,var(--accent),#8aa8ff)}
+    .outline{background:#121a33}
+    .danger{background:linear-gradient(135deg, #ff7a7a, #ff9b9b)}
+
+    .grid{display:grid;grid-template-columns:1.1fr .9fr;gap:16px}
+    @media (max-width:900px){.grid{grid-template-columns:1fr;}}
+
+    .card{background:linear-gradient(180deg, #151f3d 0%, var(--card) 100%); border:1px solid #263267; border-radius:var(--radius); padding:18px; box-shadow:var(--shadow)}
+
+    /* Next class */
+    .next{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}
+    .badge{padding:6px 10px;border-radius:999px;background:rgba(110,161,255,.12);border:1px solid #3a4ea0;color:var(--accent);font-size:12px;font-weight:700;letter-spacing:.3px;width:max-content}
+    .big{font-size:clamp(22px,4.4vw,40px);font-weight:900;margin:.2rem 0}
+    .sub{color:var(--muted)}
+    .timer{font-variant-numeric:tabular-nums;font-weight:800;font-size:clamp(20px,3.2vw,34px)}
+
+    /* Tabs */
+    .tabs{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 14px}
+    .tab{padding:8px 12px;border-radius:12px;border:1px solid #2b386d;background:#111937;color:var(--text);cursor:pointer;font-weight:700}
+    .tab.active{background:linear-gradient(135deg,#20306d,#162554);}
+
+    /* Table */
+    table{width:100%;border-collapse:separate;border-spacing:0 10px}
+    th,td{text-align:left;padding:12px 14px}
+    thead th{color:var(--muted);font-size:12px;letter-spacing:.25px}
+    tbody tr{background:#121a33;border:1px solid #2b386d}
+    tbody tr td:first-child{border-radius:12px 0 0 12px}
+    tbody tr td:last-child{border-radius:0 12px 12px 0}
+
+    .pill{padding:6px 10px;border-radius:999px;border:1px solid #2b386d;background:#0e1530;font-weight:700}
+    .row-actions{display:flex;gap:8px}
+
+    /* Modal */
+    dialog{border:none;border-radius:20px;padding:0;max-width:520px;color:var(--text);background:#121a33}
+    dialog::backdrop{background:rgba(2,6,23,.7)}
+    .modal-body{padding:18px}
+    .field{display:grid;gap:6px;margin:10px 0}
+    label{color:var(--muted);font-size:13px}
+    .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+
+    /* Footer tiny */
+    .tiny{color:var(--muted);font-size:12px;margin-top:10px}
+
+    .toast{position:fixed;right:18px;bottom:18px;background:#121a33;border:1px solid #2b386d;border-radius:14px;padding:12px 14px;box-shadow:var(--shadow)}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title">🗓️ Class Reminder</div>
+      <div class="actions">
+        <button class="outline" id="askPermBtn">Enable Notifications</button>
+        <select id="leadSelect" title="Remind before">
+          <option value="5">Remind 5 min early</option>
+          <option value="10">Remind 10 min early</option>
+          <option value="15" selected>Remind 15 min early</option>
+          <option value="30">Remind 30 min early</option>
+        </select>
+        <button class="outline" id="exportBtn">Export</button>
+        <button class="outline" id="importBtn">Import</button>
+        <button class="primary" id="addBtn">Add Class</button>
+      </div>
+    </header>
+
+    <div class="grid">
+      <!-- Left: Next class + Today -->
+      <section class="card">
+        <div class="next">
+          <div>
+            <div class="badge" id="dayBadge">Today</div>
+            <div class="big" id="nextTitle">No class right now 🎉</div>
+            <div class="sub" id="nextMeta">Add your timetable to get reminders.</div>
+          </div>
+          <div class="timer" id="countdown">--:--:--</div>
+        </div>
+      </section>
+
+      <!-- Right: Tips -->
+      <aside class="card">
+        <div class="badge">Quick Tips</div>
+        <ul>
+          <li>Keep this page open (foreground or background) to receive alerts.</li>
+          <li>Use <b>Enable Notifications</b> to allow browser popups.</li>
+          <li>Data is saved to <b>your device</b> (localStorage). No internet needed.</li>
+          <li>Click a class row to edit. Times are 24‑hour (e.g., 09:30).</li>
+        </ul>
+        <div class="tiny">Made for daily college schedules. Works offline.</div>
+      </aside>
+    </div>
+
+    <section class="card" style="margin-top:14px">
+      <div class="tabs" id="tabs"></div>
+      <div id="tableWrap"></div>
+    </section>
+  </div>
+
+  <!-- Modal -->
+  <dialog id="classDialog">
+    <form method="dialog">
+      <div class="modal-body">
+        <h3 style="margin:0 0 8px">Class Details</h3>
+        <div class="field">
+          <label>Day</label>
+          <select id="fDay"></select>
+        </div>
+        <div class="two">
+          <div class="field">
+            <label>Start Time (24h)</label>
+            <input id="fStart" type="time" required />
+          </div>
+          <div class="field">
+            <label>End Time (24h)</label>
+            <input id="fEnd" type="time" required />
+          </div>
+        </div>
+        <div class="field">
+          <label>Subject</label>
+          <input id="fSubject" placeholder="e.g., SE & PM" required />
+        </div>
+        <div class="field">
+          <label>Instructor (optional)</label>
+          <input id="fTeacher" placeholder="e.g., Mrs. Shilpa K" />
+        </div>
+        <div class="two">
+          <button class="danger" id="deleteBtn" type="button" style="display:none">Delete</button>
+          <div></div>
+        </div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:12px">
+          <button class="outline" value="cancel">Cancel</button>
+          <button class="primary" id="saveBtn" value="default">Save</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" style="display:none"></div>
+
+  <script>
+    /******************** Data ************************/ 
+    const DAYS = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
+    const DEFAULT_TABLE = {
+      Monday:[
+        {start:"09:30", end:"10:30", subject:"Library", teacher:""},
+        {start:"10:30", end:"11:30", subject:"SE & PM", teacher:""},
+        {start:"11:30", end:"12:30", subject:"CV", teacher:""},
+        {start:"13:30", end:"14:30", subject:"CN", teacher:""},
+      ],
+      Tuesday:[
+        {start:"09:30", end:"10:30", subject:"EVS", teacher:""},
+        {start:"10:30", end:"11:30", subject:"CN", teacher:""},
+        {start:"11:30", end:"12:30", subject:"RM & PR", teacher:""},
+      ],
+      Wednesday:[
+        {start:"09:30", end:"11:30", subject:"RM & PR (Lab)", teacher:""},
+        {start:"11:30", end:"12:30", subject:"CV", teacher:""},
+      ],
+      Thursday:[
+        {start:"09:30", end:"10:30", subject:"TC", teacher:""},
+        {start:"10:30", end:"11:30", subject:"SE & PM", teacher:""},
+        {start:"11:30", end:"12:30", subject:"CN", teacher:""},
+      ],
+      Friday:[
+        {start:"09:30", end:"10:30", subject:"RM & PR", teacher:""},
+        {start:"10:30", end:"11:30", subject:"CV", teacher:""},
+        {start:"11:30", end:"12:30", subject:"TC", teacher:""},
+      ],
+      Saturday:[
+        {start:"09:30", end:"10:30", subject:"DV Lab", teacher:""},
+        {start:"10:30", end:"11:30", subject:"CN Lab", teacher:""},
+      ],
+      Sunday:[]
+    };
+
+    const LS_KEY = 'classReminder.timetable.v1';
+    const LS_NOTI = 'classReminder.notified';
+    const LS_LEAD = 'classReminder.lead';
+
+    let timetable = loadTimetable();
+    let activeDay = new Date().toLocaleDateString(undefined,{weekday:'long'});
+    let editIndex = null; // row index while editing
+
+    function loadTimetable(){
+      try{ return JSON.parse(localStorage.getItem(LS_KEY)) || DEFAULT_TABLE }catch(e){return DEFAULT_TABLE}
+    }
+    function saveTimetable(){ localStorage.setItem(LS_KEY, JSON.stringify(timetable)); render() }
+
+    /******************** UI ************************/
+    const tabs = document.getElementById('tabs');
+    const tableWrap = document.getElementById('tableWrap');
+    const nextTitle = document.getElementById('nextTitle');
+    const nextMeta = document.getElementById('nextMeta');
+    const dayBadge = document.getElementById('dayBadge');
+    const countdown = document.getElementById('countdown');
+    const toast = document.getElementById('toast');
+
+    // Tabs
+    DAYS.forEach(d=>{
+      const b=document.createElement('button');b.className='tab';b.textContent=d;b.onclick=()=>{activeDay=d;renderTable()};tabs.appendChild(b)
+    })
+
+    function render(){
+      [...tabs.children].forEach(b=>b.classList.toggle('active', b.textContent===activeDay));
+      renderTable();
+      updateNextClassUI();
+    }
+
+    function renderTable(){
+      const rows = timetable[activeDay]||[];
+      const html = `
+        <table>
+          <thead><tr><th>#</th><th>Time</th><th>Subject</th><th>Instructor</th><th></th></tr></thead>
+          <tbody>
+            ${rows.map((r,i)=>`
+              <tr data-i="${i}" class="row">
+                <td>${i+1}</td>
+                <td><span class="pill">${r.start} – ${r.end}</span></td>
+                <td>${escapeHtml(r.subject)}</td>
+                <td>${escapeHtml(r.teacher||'—')}</td>
+                <td class="row-actions">
+                  <button class="outline" onclick="editRow('${activeDay}',${i})">Edit</button>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>`;
+      tableWrap.innerHTML = html || '<div class="tiny">No classes. Click "Add Class".</div>'
+    }
+
+    function escapeHtml(s){return String(s).replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]))}
+
+    // Modal logic
+    const dlg = document.getElementById('classDialog');
+    const fDay = document.getElementById('fDay');
+    const fStart = document.getElementById('fStart');
+    const fEnd = document.getElementById('fEnd');
+    const fSubject = document.getElementById('fSubject');
+    const fTeacher = document.getElementById('fTeacher');
+    const delBtn = document.getElementById('deleteBtn');
+
+    DAYS.forEach(d=>{const o=document.createElement('option');o.value=o.textContent=d;fDay.appendChild(o)});
+
+    document.getElementById('addBtn').onclick=()=>{
+      editIndex=null; delBtn.style.display='none';
+      fDay.value=activeDay; fStart.value='09:30'; fEnd.value='10:30'; fSubject.value=''; fTeacher.value='';
+      dlg.showModal();
+    }
+
+    window.editRow = (day,i)=>{
+      const r=timetable[day][i]; editIndex=i; fDay.value=day; fStart.value=r.start; fEnd.value=r.end; fSubject.value=r.subject; fTeacher.value=r.teacher||''; delBtn.style.display='inline-block'; dlg.showModal();
+    }
+
+    delBtn.onclick=()=>{
+      const d=fDay.value; if(editIndex!==null){ timetable[d].splice(editIndex,1); saveTimetable(); } dlg.close();
+    }
+
+    document.getElementById('saveBtn').onclick=(e)=>{
+      e.preventDefault();
+      const rec={start:fStart.value,end:fEnd.value,subject:fSubject.value.trim(),teacher:fTeacher.value.trim()};
+      const d=fDay.value; timetable[d]=timetable[d]||[];
+      if(editIndex===null){ timetable[d].push(rec) } else { timetable[d][editIndex]=rec }
+      // sort by start time
+      timetable[d].sort((a,b)=>a.start.localeCompare(b.start));
+      saveTimetable(); dlg.close();
+    }
+
+    // Export/Import
+    document.getElementById('exportBtn').onclick=()=>{
+      const blob=new Blob([JSON.stringify(timetable,null,2)],{type:'application/json'});
+      const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='timetable.json'; a.click();
+    }
+    document.getElementById('importBtn').onclick=()=>{
+      const inp=document.createElement('input'); inp.type='file'; inp.accept='application/json'; inp.onchange=()=>{
+        const f=inp.files[0]; if(!f) return; const r=new FileReader(); r.onload=()=>{ try{ timetable=JSON.parse(r.result); saveTimetable() }catch(e){ toastMsg('Invalid file') } }; r.readAsText(f)
+      }; inp.click();
+    }
+
+    // Lead time
+    const leadSelect = document.getElementById('leadSelect');
+    const storedLead = +localStorage.getItem(LS_LEAD) || 15;
+    leadSelect.value=storedLead;
+    leadSelect.onchange=()=>{ localStorage.setItem(LS_LEAD, leadSelect.value) }
+
+    // Notifications
+    document.getElementById('askPermBtn').onclick=()=>{
+      if(!('Notification' in window)) return toastMsg('Notifications not supported');
+      Notification.requestPermission().then(s=> toastMsg('Permission: '+s));
+    }
+
+    function toastMsg(msg){ toast.textContent=msg; toast.style.display='block'; setTimeout(()=>toast.style.display='none', 2200) }
+
+    function upcomingClass(now=new Date()){
+      const day = DAYS[now.getDay()-1 < 0 ? 6 : now.getDay()-1]; // getDay: 0=Sunday
+      const todays = timetable[day] || [];
+      const toMs=t=>{const [h,m]=t.split(':').map(Number);const d=new Date(now);d.setHours(h,m,0,0);return d}
+      const nowMs=now.getTime();
+      // next class today
+      const upcoming = todays.map(r=>({
+        ...r,
+        startAt: toMs(r.start).getTime(),
+        endAt: toMs(r.end).getTime(),
+        day
+      })).filter(r=> r.endAt>nowMs).sort((a,b)=>a.startAt-b.startAt)[0];
+
+      if(upcoming) return upcoming;
+      // else, first class of next working day
+      for(let i=1;i<=7;i++){
+        const nd=new Date(now); nd.setDate(nd.getDate()+i);
+        const dname = DAYS[(nd.getDay()+6)%7];
+        const list = (timetable[dname]||[]);
+        if(list.length){
+          const [h,m]=list[0].start.split(':').map(Number);
+          const ns=new Date(nd); ns.setHours(h,m,0,0);
+          const [h2,m2]=list[0].end.split(':').map(Number);
+          const ne=new Date(nd); ne.setHours(h2,m2,0,0);
+          return {...list[0], startAt:ns.getTime(), endAt:ne.getTime(), day:dname};
+        }
+      }
+      return null;
+    }
+
+    function updateNextClassUI(){
+      const now=new Date();
+      const up=upcomingClass(now);
+      dayBadge.textContent = new Intl.DateTimeFormat(undefined,{weekday:'long'}).format(now);
+      if(!up){ nextTitle.textContent='No classes scheduled'; nextMeta.textContent='Enjoy your day!'; countdown.textContent='--:--:--'; return }
+      nextTitle.textContent = up.subject;
+      const timeStr = `${up.day} • ${up.start} – ${up.end}`; nextMeta.textContent=timeStr;
+      const lead = (+localStorage.getItem(LS_LEAD) || 15) * 60 * 1000;
+      const target = up.startAt;
+      const diff = target - now.getTime();
+      countdown.textContent = formatDuration(Math.max(0,diff));
+    }
+
+    function formatDuration(ms){
+      const s=Math.floor(ms/1000); const h=Math.floor(s/3600), m=Math.floor((s%3600)/60), sec=s%60;
+      return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}`
+    }
+
+    // Reminder loop
+    setInterval(()=>{ checkAndNotify(); updateNextClassUI() }, 20*1000); // every 20s
+
+    function checkAndNotify(){
+      if(!('Notification' in window) || Notification.permission!=='granted') return;
+      const now=new Date();
+      const day = DAYS[(now.getDay()+6)%7];
+      const list=timetable[day]||[];
+      const lead = (+localStorage.getItem(LS_LEAD) || 15) * 60 * 1000;
+      const toMs=t=>{const [h,m]=t.split(':').map(Number);const d=new Date(now);d.setHours(h,m,0,0);return d.getTime()}
+      const store = JSON.parse(localStorage.getItem(LS_NOTI)||'{}');
+      const todayKey = now.toISOString().slice(0,10);
+      store[todayKey]=store[todayKey]||{};
+
+      list.forEach((r,idx)=>{
+        const dueAt = toMs(r.start) - lead;
+        if(now.getTime()>=dueAt && !store[todayKey][idx]){
+          store[todayKey][idx]=true; localStorage.setItem(LS_NOTI, JSON.stringify(store));
+          new Notification('Next Class: '+r.subject, { body: `${r.start} – ${r.end}${r.teacher?` • ${r.teacher}`:''}`, tag:`class-${todayKey}-${idx}` });
+        }
+      });
+    }
+
+    // initial
+    render();
+  </script>
+</body>
+</html>
